@@ -48,6 +48,7 @@ interface IRewardNFT {
     error NotTaskManager();
     error InvalidAddress();
     error EmptyString();
+    error InvalidCharacters();
     error InvalidUnlockPoints(uint32 points, uint32 min, uint32 max);
     error ImageTooLarge(uint256 size, uint256 max);
     error NoEligibleChildren();

@@ -128,11 +128,93 @@ library MetadataBuilder {
     }
 
     /**
-     * @notice Simple JSON string escaping (quotes only)
-     * @dev For full escaping, consider a more comprehensive solution
+     * @notice Validates that a string contains no control characters (< 0x20)
+     * @dev Control characters should be rejected at entry points rather than escaped
+     *      to prevent data loss. Call this function on user inputs before storing.
+     * @param s The string to validate
+     * @return True if string is valid (no control chars), false otherwise
+     */
+    function hasNoControlCharacters(
+        string memory s
+    ) internal pure returns (bool) {
+        bytes memory b = bytes(s);
+        for (uint256 i = 0; i < b.length; i++) {
+            if (uint8(b[i]) < 0x20) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @notice Escapes special characters in JSON strings
+     * @dev Escapes: " \ \n \r \t. Other control characters (< 0x20) are skipped.
+     *      IMPORTANT: Strings should be pre-validated using hasNoControlCharacters()
+     *      at contract entry points to prevent silent data loss from skipped characters.
+     * @param s The string to escape
+     * @return The escaped string safe for JSON inclusion
      */
     function _escapeJson(string memory s) private pure returns (string memory) {
-        // Simple implementation - in production, escape more characters
-        return s;
+        bytes memory input = bytes(s);
+        uint256 inputLen = input.length;
+
+        if (inputLen == 0) {
+            return s;
+        }
+
+        // First pass: count extra bytes needed and check if escaping is required
+        uint256 extraBytes = 0;
+        uint256 skipCount = 0;
+
+        for (uint256 i = 0; i < inputLen; i++) {
+            bytes1 char = input[i];
+            if (char == '"' || char == '\\') {
+                // These need one extra byte: " -> \" and \ -> \\
+                extraBytes++;
+            } else if (char == '\n' || char == '\r' || char == '\t') {
+                // These need one extra byte: actual char -> two char escape sequence
+                extraBytes++;
+            } else if (uint8(char) < 0x20) {
+                // Other control characters: skip them
+                skipCount++;
+            }
+        }
+
+        // Gas optimization: if no escaping needed, return original
+        if (extraBytes == 0 && skipCount == 0) {
+            return s;
+        }
+
+        // Second pass: build escaped string
+        uint256 outputLen = inputLen + extraBytes - skipCount;
+        bytes memory output = new bytes(outputLen);
+        uint256 outputIdx = 0;
+
+        for (uint256 i = 0; i < inputLen; i++) {
+            bytes1 char = input[i];
+
+            if (char == '"') {
+                output[outputIdx++] = '\\';
+                output[outputIdx++] = '"';
+            } else if (char == '\\') {
+                output[outputIdx++] = '\\';
+                output[outputIdx++] = '\\';
+            } else if (char == '\n') {
+                output[outputIdx++] = '\\';
+                output[outputIdx++] = 'n';
+            } else if (char == '\r') {
+                output[outputIdx++] = '\\';
+                output[outputIdx++] = 'r';
+            } else if (char == '\t') {
+                output[outputIdx++] = '\\';
+                output[outputIdx++] = 't';
+            } else if (uint8(char) >= 0x20) {
+                // Normal printable character
+                output[outputIdx++] = char;
+            }
+            // else: skip control characters < 0x20
+        }
+
+        return string(output);
     }
 }

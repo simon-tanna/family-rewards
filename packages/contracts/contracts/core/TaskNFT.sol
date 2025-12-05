@@ -185,6 +185,15 @@ contract TaskNFT is ERC1155, ITaskNFT {
             revert EmptyString();
         }
 
+        // Validate no control characters in user-provided strings
+        if (
+            !MetadataBuilder.hasNoControlCharacters(name) ||
+            !MetadataBuilder.hasNoControlCharacters(description) ||
+            !MetadataBuilder.hasNoControlCharacters(imageBase64)
+        ) {
+            revert InvalidCharacters();
+        }
+
         // Validate points are within range
         if (points < Constants.MIN_TASK_POINTS || points > Constants.MAX_TASK_POINTS) {
             revert InvalidPoints(points, Constants.MIN_TASK_POINTS, Constants.MAX_TASK_POINTS);

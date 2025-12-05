@@ -68,6 +68,7 @@ interface ITaskNFT {
     error NotFamilyMember();
     error InvalidAddress();
     error EmptyString();
+    error InvalidCharacters();
     error InvalidPoints(uint32 points, uint32 min, uint32 max);
     error ImageTooLarge(uint256 size, uint256 max);
     error TemplateNotFound(uint256 templateId);

@@ -172,6 +172,14 @@ contract RewardNFT is ERC1155, IRewardNFT {
         if (bytes(name).length == 0) {
             revert EmptyString();
         }
+        // Validate no control characters in user-provided strings
+        if (
+            !MetadataBuilder.hasNoControlCharacters(name) ||
+            !MetadataBuilder.hasNoControlCharacters(description) ||
+            !MetadataBuilder.hasNoControlCharacters(imageBase64)
+        ) {
+            revert InvalidCharacters();
+        }
         if (
             unlockPoints < Constants.MIN_UNLOCK_POINTS ||
             unlockPoints > Constants.MAX_UNLOCK_POINTS
