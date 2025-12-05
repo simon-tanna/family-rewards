@@ -14,6 +14,7 @@ interface ITaskManager {
     );
 
     error NotParent();
+    error InvalidAddress();
     error TaskNotReady(uint256 instanceId);
     error ChildNotEligibleForReward(address child, uint256 rewardId);
     error RewardNotActive(uint256 rewardId);

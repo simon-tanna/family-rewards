@@ -41,6 +41,7 @@ interface IRewardNFT {
         uint32 totalPoints,
         address[] recipients
     );
+    event TaskManagerSet(address indexed taskManager);
 
     // ============ Errors ============
 
@@ -58,6 +59,7 @@ interface IRewardNFT {
     error RewardAlreadyUnlocked(uint256 rewardId);
     error RewardCancelledError(uint256 rewardId);
     error ChildNotEligible(uint256 rewardId, address child);
+    error TaskManagerAlreadySet();
 
     // ============ View Functions ============
 

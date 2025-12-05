@@ -245,7 +245,7 @@ contract FamilyRegistry is IFamilyRegistry {
         }
         // Only the proposer can cancel
         if (proposal.proposer != msg.sender) {
-            revert NotParent();
+            revert NotProposer(proposalId);
         }
 
         proposal.executed = true;

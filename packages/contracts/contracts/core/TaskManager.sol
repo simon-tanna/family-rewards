@@ -32,6 +32,9 @@ contract TaskManager is ITaskManager {
      * @param _rewardNFT The RewardNFT contract address
      */
     constructor(address _registry, address _taskNFT, address _rewardNFT) {
+        if (_registry == address(0) || _taskNFT == address(0) || _rewardNFT == address(0)) {
+            revert InvalidAddress();
+        }
         registry = IFamilyRegistry(_registry);
         taskNFT = ITaskNFT(_taskNFT);
         rewardNFT = IRewardNFT(_rewardNFT);

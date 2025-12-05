@@ -60,6 +60,7 @@ interface IFamilyRegistry {
     error CannotApproveOwnProposal();
     error CannotBeBothParentAndChild(address addr);
     error InvalidAddress();
+    error NotProposer(uint256 proposalId);
 
     // ============ View Functions ============
 

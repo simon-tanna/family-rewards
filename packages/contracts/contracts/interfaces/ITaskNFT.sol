@@ -59,6 +59,7 @@ interface ITaskNFT {
         uint32 points
     );
     event TaskCancelled(uint256 indexed instanceId, address indexed cancelledBy);
+    event TaskManagerSet(address indexed taskManager);
 
     // ============ Errors ============
 
@@ -76,6 +77,7 @@ interface ITaskNFT {
     error InstanceNotFound(uint256 instanceId);
     error InvalidTaskStatus(uint256 instanceId, TaskStatus current, TaskStatus required);
     error NotAssignedChild(uint256 instanceId, address caller);
+    error TaskManagerAlreadySet();
 
     // ============ View Functions ============
 
