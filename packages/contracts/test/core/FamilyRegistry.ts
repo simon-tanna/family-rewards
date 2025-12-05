@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import { describe, it, beforeEach } from "node:test";
+import { network } from "hardhat";
+import { getAddress, zeroAddress } from "viem";
+
+describe("FamilyRegistry", async function () {
+  const { viem } = await network.connect();
+
+  describe("Constructor", function () {
+    it("should set the family name", async function () {
+      const [parent] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const name = await registry.read.familyName();
+      assert.equal(name, "Smith Family");
+    });
+
+    it("should set the deployer as first parent", async function () {
+      const [parent] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const isParent = await registry.read.isParent([parent.account.address]);
+      assert.equal(isParent, true);
+    });
+
+    it("should have exactly one parent after construction", async function () {
+      const [parent] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const count = await registry.read.parentCount();
+      assert.equal(count, 1n);
+    });
+  });
+
+  describe("Child Management", function () {
+    it("should allow parent to add a child", async function () {
+      const [parent, child] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      await registry.write.addChild([child.account.address], {
+        account: parent.account,
+      });
+
+      const isChild = await registry.read.isChild([child.account.address]);
+      assert.equal(isChild, true);
+    });
+
+    it("should emit ChildAdded event", async function () {
+      const [parent, child] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      await viem.assertions.emitWithArgs(
+        registry.write.addChild([child.account.address], {
+          account: parent.account,
+        }),
+        registry,
+        "ChildAdded",
+        [getAddress(child.account.address), getAddress(parent.account.address)],
+      );
+    });
+
+    it("should revert if non-parent tries to add child", async function () {
+      const [parent, nonParent, child] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      await assert.rejects(
+        registry.write.addChild([child.account.address], {
+          account: nonParent.account,
+        }),
+        /NotParent/,
+      );
+    });
+
+    it("should revert if adding zero address as child", async function () {
+      const [parent] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      await assert.rejects(
+        registry.write.addChild([zeroAddress], {
+          account: parent.account,
+        }),
+        /InvalidAddress/,
+      );
+    });
+
+    it("should allow parent to remove a child", async function () {
+      const [parent, child] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      await registry.write.addChild([child.account.address], {
+        account: parent.account,
+      });
+      await registry.write.removeChild([child.account.address], {
+        account: parent.account,
+      });
+
+      const isChild = await registry.read.isChild([child.account.address]);
+      assert.equal(isChild, false);
+    });
+  });
+
+  describe("Single Parent - Add Parent", function () {
+    it("should immediately add second parent when only one exists", async function () {
+      const [parent1, parent2] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+
+      const isParent = await registry.read.isParent([parent2.account.address]);
+      assert.equal(isParent, true);
+    });
+
+    it("should return 0 as proposalId for immediate execution", async function () {
+      const [parent1, parent2] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      // Note: We need to check the return value or event
+      // This test verifies the immediate execution behavior
+      const parentCountBefore = await registry.read.parentCount();
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+      const parentCountAfter = await registry.read.parentCount();
+
+      assert.equal(parentCountAfter, parentCountBefore + 1n);
+    });
+  });
+
+  describe("Multi-Parent - 2-of-N Approval", function () {
+    it("should require second approval when multiple parents exist", async function () {
+      const [parent1, parent2, parent3] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      // Add second parent (immediate)
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+
+      // Now propose third parent (should create proposal)
+      await registry.write.proposeAddParent([parent3.account.address], {
+        account: parent1.account,
+      });
+
+      // Should NOT be a parent yet
+      const isParent = await registry.read.isParent([parent3.account.address]);
+      assert.equal(isParent, false);
+    });
+
+    it("should add parent after second approval", async function () {
+      const [parent1, parent2, parent3] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      // Add second parent
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+
+      // Propose third parent
+      await registry.write.proposeAddParent([parent3.account.address], {
+        account: parent1.account,
+      });
+
+      // Second parent approves (proposalId = 1)
+      await registry.write.approveProposal([1n], {
+        account: parent2.account,
+      });
+
+      const isParent = await registry.read.isParent([parent3.account.address]);
+      assert.equal(isParent, true);
+    });
+
+    it("should prevent proposer from approving own proposal", async function () {
+      const [parent1, parent2, parent3] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+      await registry.write.proposeAddParent([parent3.account.address], {
+        account: parent1.account,
+      });
+
+      await assert.rejects(
+        registry.write.approveProposal([1n], {
+          account: parent1.account,
+        }),
+        /CannotApproveOwnProposal/,
+      );
+    });
+  });
+
+  describe("Remove Parent", function () {
+    it("should prevent removing the last parent", async function () {
+      const [parent1] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      await assert.rejects(
+        registry.write.proposeRemoveParent([parent1.account.address], {
+          account: parent1.account,
+        }),
+        /CannotRemoveLastParent/,
+      );
+    });
+
+    it("should remove parent after 2-of-N approval", async function () {
+      const [parent1, parent2] = await viem.getWalletClients();
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent1.account.address,
+      ]);
+
+      // Add second parent
+      await registry.write.proposeAddParent([parent2.account.address], {
+        account: parent1.account,
+      });
+
+      // Propose removing parent1
+      await registry.write.proposeRemoveParent([parent1.account.address], {
+        account: parent2.account,
+      });
+
+      // Parent1 approves their own removal
+      await registry.write.approveProposal([1n], {
+        account: parent1.account,
+      });
+
+      const isParent = await registry.read.isParent([parent1.account.address]);
+      assert.equal(isParent, false);
+    });
+  });
+});

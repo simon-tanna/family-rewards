@@ -1,0 +1,426 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { network } from "hardhat";
+import { getAddress, zeroAddress } from "viem";
+
+describe("TaskNFT", async function () {
+  const { viem } = await network.connect();
+
+  async function deployFixture() {
+    const [parent, child, nonMember] = await viem.getWalletClients();
+
+    // Deploy FamilyRegistry
+    const registry = await viem.deployContract("FamilyRegistry", [
+      "Test Family",
+      parent.account.address,
+    ]);
+
+    // Deploy TaskNFT
+    const taskNFT = await viem.deployContract("TaskNFT", [registry.address]);
+
+    // Add child to family
+    await registry.write.addChild([child.account.address], {
+      account: parent.account,
+    });
+
+    return { registry, taskNFT, parent, child, nonMember };
+  }
+
+  describe("Template Creation", function () {
+    it("should allow parent to create a template", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room thoroughly", "base64image", 100],
+        { account: parent.account }
+      );
+
+      const template = await taskNFT.read.getTemplate([1n]);
+      assert.equal(template.name, "Clean Room");
+      assert.equal(template.points, 100);
+      assert.equal(template.creator, getAddress(parent.account.address));
+    });
+
+    it("should emit TemplateCreated event", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await viem.assertions.emitWithArgs(
+        taskNFT.write.createTemplate(
+          ["Clean Room", "Clean your room", "img", 100],
+          { account: parent.account }
+        ),
+        taskNFT,
+        "TemplateCreated",
+        [1n, "Clean Room", 100, getAddress(parent.account.address)]
+      );
+    });
+
+    it("should reject non-parent creating template", async function () {
+      const { taskNFT, nonMember } = await deployFixture();
+
+      await assert.rejects(
+        taskNFT.write.createTemplate(
+          ["Clean Room", "Clean your room", "img", 100],
+          { account: nonMember.account }
+        ),
+        /NotParent/
+      );
+    });
+
+    it("should reject invalid points (0)", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await assert.rejects(
+        taskNFT.write.createTemplate(
+          ["Clean Room", "Clean your room", "img", 0],
+          { account: parent.account }
+        ),
+        /InvalidPoints/
+      );
+    });
+
+    it("should reject empty name", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await assert.rejects(
+        taskNFT.write.createTemplate(["", "Clean your room", "img", 100], {
+          account: parent.account,
+        }),
+        /EmptyString/
+      );
+    });
+  });
+
+  describe("Template Cancellation", function () {
+    it("should allow parent to cancel template", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.cancelTemplate([1n], { account: parent.account });
+
+      const template = await taskNFT.read.getTemplate([1n]);
+      assert.equal(template.cancelled, true);
+    });
+
+    it("should emit TemplateCancelled event", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+
+      await viem.assertions.emitWithArgs(
+        taskNFT.write.cancelTemplate([1n], { account: parent.account }),
+        taskNFT,
+        "TemplateCancelled",
+        [1n, getAddress(parent.account.address)]
+      );
+    });
+  });
+
+  describe("Task Minting", function () {
+    it("should allow parent to mint task to child", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      const instance = await taskNFT.read.getInstance([1n]);
+      assert.equal(instance.templateId, 1n);
+      assert.equal(instance.child, getAddress(child.account.address));
+      assert.equal(instance.status, 0); // TaskStatus.Active
+    });
+
+    it("should emit TaskMinted event", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+
+      await viem.assertions.emitWithArgs(
+        taskNFT.write.mintTask([1n, child.account.address], {
+          account: parent.account,
+        }),
+        taskNFT,
+        "TaskMinted",
+        [
+          1n,
+          1n,
+          getAddress(child.account.address),
+          getAddress(parent.account.address),
+        ]
+      );
+    });
+
+    it("should reject minting to non-family member", async function () {
+      const { taskNFT, parent, nonMember } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+
+      await assert.rejects(
+        taskNFT.write.mintTask([1n, nonMember.account.address], {
+          account: parent.account,
+        }),
+        /NotChild/
+      );
+    });
+
+    it("should reject minting from cancelled template", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.cancelTemplate([1n], { account: parent.account });
+
+      await assert.rejects(
+        taskNFT.write.mintTask([1n, child.account.address], {
+          account: parent.account,
+        }),
+        /TemplateCancelled/
+      );
+    });
+  });
+
+  describe("Child Signs Task Complete", function () {
+    it("should allow assigned child to sign task complete", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      const instance = await taskNFT.read.getInstance([1n]);
+      assert.equal(instance.status, 1); // TaskStatus.ChildSigned
+    });
+
+    it("should emit TaskSignedByChild event", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      await viem.assertions.emitWithArgs(
+        taskNFT.write.signTaskComplete([1n], { account: child.account }),
+        taskNFT,
+        "TaskSignedByChild",
+        [1n, getAddress(child.account.address)]
+      );
+    });
+
+    it("should reject non-assigned child signing", async function () {
+      const { taskNFT, registry, parent, child } = await deployFixture();
+
+      // Add another child
+      const [, , , anotherChild] = await viem.getWalletClients();
+      await registry.write.addChild([anotherChild.account.address], {
+        account: parent.account,
+      });
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      await assert.rejects(
+        taskNFT.write.signTaskComplete([1n], { account: anotherChild.account }),
+        /NotAssignedChild/
+      );
+    });
+  });
+
+  describe("Task Cancellation", function () {
+    it("should allow parent to cancel active task", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.cancelTask([1n], { account: parent.account });
+
+      const instance = await taskNFT.read.getInstance([1n]);
+      assert.equal(instance.status, 3); // TaskStatus.Cancelled
+    });
+
+    it("should emit TaskCancelled event", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      await viem.assertions.emitWithArgs(
+        taskNFT.write.cancelTask([1n], { account: parent.account }),
+        taskNFT,
+        "TaskCancelled",
+        [1n, getAddress(parent.account.address)]
+      );
+    });
+  });
+
+  describe("Task Completion (TaskManager)", function () {
+    it("should reject completion from non-TaskManager", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      await assert.rejects(
+        taskNFT.write.completeTask([1n], { account: parent.account }),
+        /NotTaskManager/
+      );
+    });
+
+    it("should allow TaskManager to complete task", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+      const [, , , mockTaskManager] = await viem.getWalletClients();
+
+      await taskNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      await taskNFT.write.completeTask([1n], {
+        account: mockTaskManager.account,
+      });
+
+      const instance = await taskNFT.read.getInstance([1n]);
+      assert.equal(instance.status, 2); // TaskStatus.Completed
+    });
+
+    it("should mint NFT to child on completion", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+      const [, , , mockTaskManager] = await viem.getWalletClients();
+
+      await taskNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+      await taskNFT.write.completeTask([1n], {
+        account: mockTaskManager.account,
+      });
+
+      // Child should now have the task NFT as a trophy
+      const balance = await taskNFT.read.balanceOf([
+        child.account.address,
+        1n,
+      ]);
+      assert.equal(balance, 1n);
+    });
+  });
+
+  describe("View Functions", function () {
+    it("should return child tasks", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      const tasks = await taskNFT.read.getChildTasks([child.account.address]);
+      assert.equal(tasks.length, 2);
+    });
+
+    it("should return child active tasks only", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+      const [, , , mockTaskManager] = await viem.getWalletClients();
+
+      await taskNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+
+      // Mint 3 tasks
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      // Complete one task
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+      await taskNFT.write.completeTask([1n], {
+        account: mockTaskManager.account,
+      });
+
+      // Cancel another
+      await taskNFT.write.cancelTask([2n], { account: parent.account });
+
+      const activeTasks = await taskNFT.read.getChildActiveTasks([
+        child.account.address,
+      ]);
+      assert.equal(activeTasks.length, 1);
+      assert.equal(activeTasks[0], 3n);
+    });
+  });
+});
