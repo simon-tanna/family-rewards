@@ -19,6 +19,9 @@ export default defineConfig({
       },
     },
   },
+  paths: {
+    sources: "./contracts",
+  },
   networks: {
     hardhatMainnet: {
       type: "edr-simulated",
