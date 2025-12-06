@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
-import { getAddress } from "viem";
+import { getAddress, zeroAddress } from "viem";
 
 describe("TaskManager", async function () {
   const { viem } = await network.connect();
@@ -488,6 +488,94 @@ describe("TaskManager", async function () {
       const reward2 = await rewardNFT.read.getReward([2n]);
       assert.equal(reward1.unlocked, true);
       assert.equal(reward2.unlocked, true);
+    });
+  });
+
+  describe("Edge Cases", function () {
+    it("should revert completeTask for non-existent task instance", async function () {
+      const { rewardNFT, taskManager, parent, child } = await deployFixture();
+
+      // Create a reward
+      await rewardNFT.write.createReward(
+        ["Pizza Night", "Family pizza night", "img", 100, [child.account.address]],
+        { account: parent.account }
+      );
+
+      // Try to complete task with non-existent instanceId 9999
+      // This should fail because getInstance returns empty instance (templateId == 0)
+      await assert.rejects(
+        taskManager.write.completeTask([9999n, 1n], { account: parent.account }),
+        /TaskNotReady/
+      );
+    });
+
+    it("should revert completeTask for non-existent reward", async function () {
+      const { taskNFT, taskManager, parent, child } = await deployFixture();
+
+      // Create task and sign it
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      // Try to complete task with non-existent rewardId 9999
+      await assert.rejects(
+        taskManager.write.completeTask([1n, 9999n], { account: parent.account }),
+        /RewardNotFound/
+      );
+    });
+
+    it("should verify getContracts returns correct addresses", async function () {
+      const { registry, taskNFT, rewardNFT, taskManager } = await deployFixture();
+
+      const contracts = await taskManager.read.getContracts();
+
+      assert.equal(contracts[0], getAddress(registry.address));
+      assert.equal(contracts[1], getAddress(taskNFT.address));
+      assert.equal(contracts[2], getAddress(rewardNFT.address));
+    });
+
+    it("should revert constructor with zero address for registry", async function () {
+      const { taskNFT, rewardNFT } = await deployFixture();
+
+      await assert.rejects(
+        viem.deployContract("TaskManager", [
+          zeroAddress,
+          taskNFT.address,
+          rewardNFT.address,
+        ]),
+        /InvalidAddress/
+      );
+    });
+
+    it("should revert constructor with zero address for taskNFT", async function () {
+      const { registry, rewardNFT } = await deployFixture();
+
+      await assert.rejects(
+        viem.deployContract("TaskManager", [
+          registry.address,
+          zeroAddress,
+          rewardNFT.address,
+        ]),
+        /InvalidAddress/
+      );
+    });
+
+    it("should revert constructor with zero address for rewardNFT", async function () {
+      const { registry, taskNFT } = await deployFixture();
+
+      await assert.rejects(
+        viem.deployContract("TaskManager", [
+          registry.address,
+          taskNFT.address,
+          zeroAddress,
+        ]),
+        /InvalidAddress/
+      );
     });
   });
 });

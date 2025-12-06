@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
-import { getAddress } from "viem";
+import { getAddress, zeroAddress } from "viem";
 
 describe("RewardNFT", async function () {
   const { viem } = await network.connect();
@@ -531,6 +531,183 @@ describe("RewardNFT", async function () {
       const activeRewards = await rewardNFT.read.getActiveRewards();
       assert.equal(activeRewards.length, 1);
       assert.equal(activeRewards[0], 3n);
+    });
+  });
+
+  describe("Edge Cases", function () {
+    it("should revert createReward with MAX_UNLOCK_POINTS + 1", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+
+      // MAX_UNLOCK_POINTS is 1,000,000, so 1,000,001 should fail
+      await assert.rejects(
+        rewardNFT.write.createReward(
+          ["Pizza Night", "Family pizza night", "img", 1000001, [child1.account.address]],
+          { account: parent.account }
+        ),
+        /InvalidUnlockPoints/
+      );
+    });
+
+    it("should revert createReward with more than MAX_ELIGIBLE_CHILDREN", async function () {
+      const { rewardNFT, parent } = await deployFixture();
+
+      // MAX_ELIGIBLE_CHILDREN is 20
+      // To test this, we need to pass an array with 21 addresses
+      // The check happens before validating if children are family members
+      // So we just need 21 addresses in the array
+      const childAddresses: `0x${string}`[] = [];
+      for (let i = 0; i < 21; i++) {
+        childAddresses.push(`0x${(i + 100).toString(16).padStart(40, "0")}` as `0x${string}`);
+      }
+
+      // Should fail with TooManyEligibleChildren (checked before ChildNotFamilyMember)
+      await assert.rejects(
+        rewardNFT.write.createReward(
+          ["Pizza Night", "Family pizza night", "img", 100, childAddresses],
+          { account: parent.account }
+        ),
+        /TooManyEligibleChildren/
+      );
+    });
+
+    it("should revert createReward with image larger than MAX_IMAGE_SIZE", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+
+      // MAX_IMAGE_SIZE is 32768 bytes
+      const largeImage = "a".repeat(32769);
+
+      await assert.rejects(
+        rewardNFT.write.createReward(
+          ["Pizza Night", "Family pizza night", largeImage, 100, [child1.account.address]],
+          { account: parent.account }
+        ),
+        /ImageTooLarge/
+      );
+    });
+
+    it("should revert cancelReward for already cancelled reward", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+
+      await rewardNFT.write.createReward(
+        ["Pizza Night", "Family pizza night", "img", 300, [child1.account.address]],
+        { account: parent.account }
+      );
+
+      // Cancel first time
+      await rewardNFT.write.cancelReward([1n], { account: parent.account });
+
+      // Try to cancel again - should fail
+      await assert.rejects(
+        rewardNFT.write.cancelReward([1n], { account: parent.account }),
+        /RewardCancelledError/
+      );
+    });
+
+    it("should handle duplicate eligible children gracefully", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+
+      // Pass the same child twice - EnumerableSet.add handles this gracefully
+      await rewardNFT.write.createReward(
+        ["Pizza Night", "Family pizza night", "img", 100, [child1.account.address, child1.account.address]],
+        { account: parent.account }
+      );
+
+      // Should only count as one eligible child due to EnumerableSet
+      const eligibleChildren = await rewardNFT.read.getEligibleChildren([1n]);
+      assert.equal(eligibleChildren.length, 1);
+    });
+
+    it("should unlock reward when points exactly equal threshold", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+      const [, , , , mockTaskManager] = await viem.getWalletClients();
+
+      await rewardNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+
+      await rewardNFT.write.createReward(
+        ["Pizza Night", "Family pizza night", "img", 100, [child1.account.address]],
+        { account: parent.account }
+      );
+
+      // Add exactly 100 points (threshold is 100)
+      await rewardNFT.write.addPoints([1n, child1.account.address, 100], {
+        account: mockTaskManager.account,
+      });
+
+      const reward = await rewardNFT.read.getReward([1n]);
+      assert.equal(reward.unlocked, true);
+      assert.equal(reward.currentPoints, 100);
+    });
+
+    it("should revert setTaskManager when already set", async function () {
+      const { rewardNFT } = await deployFixture();
+      const [, , , , mockTaskManager1] = await viem.getWalletClients();
+      const [, , , , , mockTaskManager2] = await viem.getWalletClients();
+
+      // Set TaskManager first time
+      await rewardNFT.write.setTaskManager([mockTaskManager1.account.address]);
+
+      // Try to set again - should fail
+      await assert.rejects(
+        rewardNFT.write.setTaskManager([mockTaskManager2.account.address]),
+        /TaskManagerAlreadySet/
+      );
+    });
+
+    it("should revert setTaskManager with zero address", async function () {
+      const { rewardNFT } = await deployFixture();
+
+      await assert.rejects(
+        rewardNFT.write.setTaskManager([zeroAddress]),
+        /InvalidAddress/
+      );
+    });
+
+    it("should revert getReward for non-existent rewardId", async function () {
+      const { rewardNFT } = await deployFixture();
+
+      await assert.rejects(
+        rewardNFT.read.getReward([9999n]),
+        /RewardNotFound/
+      );
+    });
+
+    it("should revert addPoints for cancelled reward", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+      const [, , , , mockTaskManager] = await viem.getWalletClients();
+
+      await rewardNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+
+      await rewardNFT.write.createReward(
+        ["Pizza Night", "Family pizza night", "img", 100, [child1.account.address]],
+        { account: parent.account }
+      );
+
+      // Cancel the reward
+      await rewardNFT.write.cancelReward([1n], { account: parent.account });
+
+      // Try to add points to cancelled reward
+      await assert.rejects(
+        rewardNFT.write.addPoints([1n, child1.account.address, 50], {
+          account: mockTaskManager.account,
+        }),
+        /RewardCancelledError/
+      );
+    });
+
+    it("should revert createReward with control characters in name", async function () {
+      const { rewardNFT, parent, child1 } = await deployFixture();
+
+      await assert.rejects(
+        rewardNFT.write.createReward(
+          ["Pizza\nNight", "Family pizza night", "img", 100, [child1.account.address]],
+          { account: parent.account }
+        ),
+        /InvalidCharacters/
+      );
     });
   });
 });
