@@ -62,10 +62,11 @@ contract FamilyRegistry is IFamilyRegistryInitializable {
             if (_firstParent == address(0)) {
                 revert InvalidAddress();
             }
-            _initialized = true;
             familyName = _familyName;
             _parents.add(_firstParent);
         }
+        // Always set _initialized to prevent implementation contract from being initialized
+        _initialized = true;
     }
 
     // ============ Initialization ============

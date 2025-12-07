@@ -67,7 +67,10 @@ contract RewardNFT is ERC1155, IRewardNFTInitializable {
      * @notice Creates a new RewardNFT contract
      * @dev Pass zero address for proxy pattern, then call initialize()
      */
-    constructor() ERC1155("") {}
+    constructor() ERC1155("") {
+        // Prevent implementation contract from being initialized
+        _initialized = true;
+    }
 
     // ============ Initialization ============
 

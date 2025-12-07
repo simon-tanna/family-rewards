@@ -27,6 +27,17 @@ contract TaskManager is ITaskManagerInitializable {
     /// @notice The RewardNFT contract
     IRewardNFT public rewardNFT;
 
+    // ============ Constructor ============
+
+    /**
+     * @notice Creates a new TaskManager contract
+     * @dev For proxy pattern, call initialize() after deployment
+     */
+    constructor() {
+        // Prevent implementation contract from being initialized
+        _initialized = true;
+    }
+
     // ============ Initialization ============
 
     /// @inheritdoc ITaskManagerInitializable
