@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {ERC1155} from "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
-import {ITaskNFT} from "../interfaces/ITaskNFT.sol";
+import {ITaskNFTInitializable} from "../interfaces/ITaskNFTInitializable.sol";
 import {IFamilyRegistry} from "../interfaces/IFamilyRegistry.sol";
 import {Constants} from "../libraries/Constants.sol";
 import {MetadataBuilder} from "../libraries/MetadataBuilder.sol";
@@ -14,13 +14,16 @@ import {MetadataBuilder} from "../libraries/MetadataBuilder.sol";
  * @dev Task templates define reusable task definitions. Task instances are assignments
  *      to children. Completed tasks mint an NFT trophy to the child.
  */
-contract TaskNFT is ERC1155, ITaskNFT {
+contract TaskNFT is ERC1155, ITaskNFTInitializable {
     using EnumerableSet for EnumerableSet.UintSet;
 
     // ============ State Variables ============
 
+    /// @notice Whether the contract has been initialized
+    bool private _initialized;
+
     /// @notice The family registry for access control
-    IFamilyRegistry public immutable registry;
+    IFamilyRegistry public registry;
 
     /// @notice The TaskManager contract authorized to complete tasks
     address public taskManager;
@@ -61,13 +64,22 @@ contract TaskNFT is ERC1155, ITaskNFT {
     // ============ Constructor ============
 
     /**
-     * @notice Initializes the TaskNFT contract
-     * @param _registry The FamilyRegistry contract address
+     * @notice Creates a new TaskNFT contract
+     * @dev Pass zero address for proxy pattern, then call initialize()
      */
-    constructor(address _registry) ERC1155("") {
+    constructor() ERC1155("") {}
+
+    // ============ Initialization ============
+
+    /// @inheritdoc ITaskNFTInitializable
+    function initialize(address _registry) external override {
+        if (_initialized) {
+            revert AlreadyInitialized();
+        }
         if (_registry == address(0)) {
             revert InvalidAddress();
         }
+        _initialized = true;
         registry = IFamilyRegistry(_registry);
     }
 

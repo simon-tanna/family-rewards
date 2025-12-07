@@ -16,7 +16,8 @@ describe("TaskNFT", async function () {
     ]);
 
     // Deploy TaskNFT
-    const taskNFT = await viem.deployContract("TaskNFT", [registry.address]);
+    const taskNFT = await viem.deployContract("TaskNFT");
+    await taskNFT.write.initialize([registry.address]);
 
     // Add child to family
     await registry.write.addChild([child.account.address], {
@@ -572,6 +573,59 @@ describe("TaskNFT", async function () {
       await assert.rejects(
         taskNFT.write.completeTask([1n], { account: mockTaskManager.account }),
         /InvalidTaskStatus/
+      );
+    });
+  });
+
+  describe("Initializable", function () {
+    it("should initialize with registry address", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      // Deploy registry first using constructor (for backward compatibility test)
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      // Deploy TaskNFT without constructor args
+      const taskNFT = await viem.deployContract("TaskNFT");
+
+      // Initialize
+      await taskNFT.write.initialize([registry.address]);
+
+      // Verify registry is set by trying to create template as parent
+      await taskNFT.write.createTemplate(
+        ["Test Task", "Description", "img", 100],
+        { account: parent.account }
+      );
+
+      const templateCount = await taskNFT.read.getTemplateCount();
+      assert.equal(templateCount, 1n);
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const taskNFT = await viem.deployContract("TaskNFT");
+      await taskNFT.write.initialize([registry.address]);
+
+      await assert.rejects(
+        taskNFT.write.initialize([registry.address]),
+        /AlreadyInitialized/
+      );
+    });
+
+    it("should revert initialize with zero address", async function () {
+      const taskNFT = await viem.deployContract("TaskNFT");
+
+      await assert.rejects(
+        taskNFT.write.initialize([zeroAddress]),
+        /InvalidAddress/
       );
     });
   });

@@ -65,7 +65,8 @@ contract FamilyFactory is IFamilyFactory {
         FamilyRegistry registry = new FamilyRegistry(familyName, msg.sender);
 
         // Deploy TaskNFT linked to registry
-        TaskNFT taskNFT = new TaskNFT(address(registry));
+        TaskNFT taskNFT = new TaskNFT();
+        taskNFT.initialize(address(registry));
 
         // Deploy RewardNFT linked to registry
         RewardNFT rewardNFT = new RewardNFT(address(registry));
