@@ -16,6 +16,14 @@ interface IFamilyFactory {
         address taskManager;
     }
 
+    /// @notice Addresses of implementation contracts used for cloning
+    struct ImplementationContracts {
+        address registry;
+        address taskNFT;
+        address rewardNFT;
+        address taskManager;
+    }
+
     // ============ Events ============
 
     /// @notice Emitted when a new family suite is created
@@ -47,6 +55,9 @@ interface IFamilyFactory {
     /// @notice Get all families created by a specific parent
     /// @param parent The address of the parent
     function getFamiliesByParent(address parent) external view returns (uint256[] memory);
+
+    /// @notice Get the implementation contract addresses
+    function getImplementations() external view returns (ImplementationContracts memory);
 
     // ============ Family Creation ============
 
