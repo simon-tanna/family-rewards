@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {IFamilyRegistryInitializable} from "../interfaces/IFamilyRegistryInitializable.sol";
 import {IFamilyRegistry} from "../interfaces/IFamilyRegistry.sol";
 import {Constants} from "../libraries/Constants.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
@@ -10,11 +11,14 @@ import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet
  * @notice Manages family membership with multi-sig parent changes
  * @dev Uses 2-of-N approval for parent changes when multiple parents exist
  */
-contract FamilyRegistry is IFamilyRegistry {
+contract FamilyRegistry is IFamilyRegistryInitializable {
     using EnumerableSet for EnumerableSet.AddressSet;
     using EnumerableSet for EnumerableSet.UintSet;
 
     // ============ State Variables ============
+
+    /// @notice Whether the contract has been initialized
+    bool private _initialized;
 
     /// @notice The name of this family
     string public override familyName;
@@ -48,13 +52,33 @@ contract FamilyRegistry is IFamilyRegistry {
 
     /**
      * @notice Creates a new family registry
-     * @param _familyName The name of the family
-     * @param _firstParent The address of the first parent
+     * @param _familyName The name of the family (empty string for proxy pattern)
+     * @param _firstParent The address of the first parent (zero address for proxy pattern)
+     * @dev Pass empty string and zero address for proxy pattern, then call initialize()
      */
     constructor(string memory _familyName, address _firstParent) {
+        // Support both direct deployment and proxy pattern
+        if (bytes(_familyName).length > 0 || _firstParent != address(0)) {
+            if (_firstParent == address(0)) {
+                revert InvalidAddress();
+            }
+            _initialized = true;
+            familyName = _familyName;
+            _parents.add(_firstParent);
+        }
+    }
+
+    // ============ Initialization ============
+
+    /// @inheritdoc IFamilyRegistryInitializable
+    function initialize(string calldata _familyName, address _firstParent) external override {
+        if (_initialized) {
+            revert AlreadyInitialized();
+        }
         if (_firstParent == address(0)) {
             revert InvalidAddress();
         }
+        _initialized = true;
         familyName = _familyName;
         _parents.add(_firstParent);
     }

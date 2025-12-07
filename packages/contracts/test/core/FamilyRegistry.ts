@@ -485,4 +485,43 @@ describe("FamilyRegistry", async function () {
       assert.equal(proposal.executed, true);
     });
   });
+
+  describe("Initializable", function () {
+    it("should initialize with family name and first parent", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      // Deploy without constructor args (implementation contract)
+      const registry = await viem.deployContract("FamilyRegistry", ["", zeroAddress]);
+
+      // Initialize
+      await registry.write.initialize(["Smith Family", parent.account.address]);
+
+      const name = await registry.read.familyName();
+      const isParent = await registry.read.isParent([parent.account.address]);
+
+      assert.equal(name, "Smith Family");
+      assert.equal(isParent, true);
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", ["", zeroAddress]);
+      await registry.write.initialize(["Smith Family", parent.account.address]);
+
+      await assert.rejects(
+        registry.write.initialize(["Other Family", parent.account.address]),
+        /AlreadyInitialized/
+      );
+    });
+
+    it("should revert initialize with zero address", async function () {
+      const registry = await viem.deployContract("FamilyRegistry", ["", zeroAddress]);
+
+      await assert.rejects(
+        registry.write.initialize(["Smith Family", zeroAddress]),
+        /InvalidAddress/
+      );
+    });
+  });
 });
