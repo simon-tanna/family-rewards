@@ -20,7 +20,8 @@ describe("TaskManager", async function () {
     await taskNFT.write.initialize([registry.address]);
 
     // Deploy RewardNFT
-    const rewardNFT = await viem.deployContract("RewardNFT", [registry.address]);
+    const rewardNFT = await viem.deployContract("RewardNFT");
+    await rewardNFT.write.initialize([registry.address]);
 
     // Deploy TaskManager
     const taskManager = await viem.deployContract("TaskManager", [

@@ -24,7 +24,8 @@ contract RewardNFTFuzzTest is Test {
         vm.startPrank(parent);
 
         registry = new FamilyRegistry("Test Family", parent);
-        rewardNFT = new RewardNFT(address(registry));
+        rewardNFT = new RewardNFT();
+        rewardNFT.initialize(address(registry));
 
         registry.addChild(child1);
         registry.addChild(child2);

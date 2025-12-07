@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {ERC1155} from "@openzeppelin/contracts/token/ERC1155/ERC1155.sol";
 import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
-import {IRewardNFT} from "../interfaces/IRewardNFT.sol";
+import {IRewardNFTInitializable} from "../interfaces/IRewardNFTInitializable.sol";
 import {IFamilyRegistry} from "../interfaces/IFamilyRegistry.sol";
 import {Constants} from "../libraries/Constants.sol";
 import {MetadataBuilder} from "../libraries/MetadataBuilder.sol";
@@ -13,14 +13,17 @@ import {MetadataBuilder} from "../libraries/MetadataBuilder.sol";
  * @notice ERC-1155 contract for rewards that unlock when points threshold is reached
  * @dev Rewards are created by parents and auto-mint to eligible children when unlocked
  */
-contract RewardNFT is ERC1155, IRewardNFT {
+contract RewardNFT is ERC1155, IRewardNFTInitializable {
     using EnumerableSet for EnumerableSet.AddressSet;
     using EnumerableSet for EnumerableSet.UintSet;
 
     // ============ State Variables ============
 
+    /// @notice Whether the contract has been initialized
+    bool private _initialized;
+
     /// @notice The family registry contract
-    IFamilyRegistry public immutable registry;
+    IFamilyRegistry public registry;
 
     /// @notice The task manager contract address (only this can add points)
     address public taskManager;
@@ -62,19 +65,30 @@ contract RewardNFT is ERC1155, IRewardNFT {
 
     /**
      * @notice Creates a new RewardNFT contract
-     * @param _registry The family registry contract address
+     * @dev Pass zero address for proxy pattern, then call initialize()
      */
-    constructor(address _registry) ERC1155("") {
+    constructor() ERC1155("") {}
+
+    // ============ Initialization ============
+
+    /// @inheritdoc IRewardNFTInitializable
+    function initialize(address _registry) external override {
+        if (_initialized) {
+            revert AlreadyInitialized();
+        }
         if (_registry == address(0)) {
             revert InvalidAddress();
         }
+        _initialized = true;
         registry = IFamilyRegistry(_registry);
     }
 
     // ============ View Functions ============
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Gets a reward by ID
+     * @param rewardId The reward ID
+     * @return The Reward struct
      */
     function getReward(
         uint256 rewardId
@@ -86,14 +100,17 @@ contract RewardNFT is ERC1155, IRewardNFT {
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Gets the total number of rewards created
+     * @return The reward count
      */
     function getRewardCount() external view override returns (uint256) {
         return _rewardCounter;
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Gets eligible children for a reward
+     * @param rewardId The reward ID
+     * @return Array of eligible child addresses
      */
     function getEligibleChildren(
         uint256 rewardId
@@ -105,7 +122,10 @@ contract RewardNFT is ERC1155, IRewardNFT {
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Checks if a child is eligible for a reward
+     * @param rewardId The reward ID
+     * @param child The child address
+     * @return True if child is eligible
      */
     function isChildEligible(
         uint256 rewardId,
@@ -118,7 +138,9 @@ contract RewardNFT is ERC1155, IRewardNFT {
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Gets all reward IDs a child is eligible for
+     * @param child The child address
+     * @return Array of reward IDs
      */
     function getChildRewards(
         address child
@@ -127,7 +149,8 @@ contract RewardNFT is ERC1155, IRewardNFT {
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Gets all active reward IDs (not cancelled, not unlocked)
+     * @return Array of active reward IDs
      */
     function getActiveRewards()
         external
@@ -159,7 +182,13 @@ contract RewardNFT is ERC1155, IRewardNFT {
     // ============ Reward Management ============
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Creates a new reward
+     * @param name The reward name
+     * @param description The reward description
+     * @param imageBase64 Base64-encoded image data
+     * @param unlockPoints Points required to unlock
+     * @param eligibleChildrenAddrs Array of eligible child addresses
+     * @return rewardId The ID of the created reward
      */
     function createReward(
         string calldata name,
@@ -249,7 +278,8 @@ contract RewardNFT is ERC1155, IRewardNFT {
     }
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Cancels a reward
+     * @param rewardId The reward ID to cancel
      */
     function cancelReward(uint256 rewardId) external override onlyParent {
         if (rewardId == 0 || rewardId > _rewardCounter) {
@@ -277,7 +307,10 @@ contract RewardNFT is ERC1155, IRewardNFT {
     // ============ TaskManager Only ============
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Adds points to a reward for a child (TaskManager only)
+     * @param rewardId The reward ID
+     * @param child The child address
+     * @param points The points to add
      */
     function addPoints(
         uint256 rewardId,
@@ -314,7 +347,8 @@ contract RewardNFT is ERC1155, IRewardNFT {
     // ============ Configuration ============
 
     /**
-     * @inheritdoc IRewardNFT
+     * @notice Sets the TaskManager contract address (can only be called once during initialization)
+     * @param _taskManager The TaskManager address
      */
     function setTaskManager(address _taskManager) external override {
         // Only allow initial setup (when not yet set)

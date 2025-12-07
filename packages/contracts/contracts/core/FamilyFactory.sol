@@ -69,7 +69,8 @@ contract FamilyFactory is IFamilyFactory {
         taskNFT.initialize(address(registry));
 
         // Deploy RewardNFT linked to registry
-        RewardNFT rewardNFT = new RewardNFT(address(registry));
+        RewardNFT rewardNFT = new RewardNFT();
+        rewardNFT.initialize(address(registry));
 
         // Deploy TaskManager linking all contracts
         TaskManager taskManager = new TaskManager(

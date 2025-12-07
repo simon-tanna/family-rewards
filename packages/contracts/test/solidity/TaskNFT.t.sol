@@ -24,7 +24,8 @@ contract TaskNFTFuzzTest is Test {
         vm.startPrank(parent);
 
         registry = new FamilyRegistry("Test Family", parent);
-        taskNFT = new TaskNFT(address(registry));
+        taskNFT = new TaskNFT();
+        taskNFT.initialize(address(registry));
 
         registry.addChild(child1);
         registry.addChild(child2);

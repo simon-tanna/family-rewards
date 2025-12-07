@@ -16,7 +16,8 @@ describe("RewardNFT", async function () {
     ]);
 
     // Deploy RewardNFT
-    const rewardNFT = await viem.deployContract("RewardNFT", [registry.address]);
+    const rewardNFT = await viem.deployContract("RewardNFT");
+    await rewardNFT.write.initialize([registry.address]);
 
     // Add children to family
     await registry.write.addChild([child1.account.address], {
@@ -707,6 +708,60 @@ describe("RewardNFT", async function () {
           { account: parent.account }
         ),
         /InvalidCharacters/
+      );
+    });
+  });
+
+  describe("Initializable", function () {
+    it("should initialize with registry address", async function () {
+      const [parent, child] = await viem.getWalletClients();
+
+      // Deploy registry first using constructor (for backward compatibility test)
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+      await registry.write.addChild([child.account.address], { account: parent.account });
+
+      // Deploy RewardNFT without constructor args
+      const rewardNFT = await viem.deployContract("RewardNFT");
+
+      // Initialize
+      await rewardNFT.write.initialize([registry.address]);
+
+      // Verify registry is set by creating a reward
+      await rewardNFT.write.createReward(
+        ["Test Reward", "Description", "img", 100, [child.account.address]],
+        { account: parent.account }
+      );
+
+      const rewardCount = await rewardNFT.read.getRewardCount();
+      assert.equal(rewardCount, 1n);
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const rewardNFT = await viem.deployContract("RewardNFT");
+      await rewardNFT.write.initialize([registry.address]);
+
+      await assert.rejects(
+        rewardNFT.write.initialize([registry.address]),
+        /AlreadyInitialized/
+      );
+    });
+
+    it("should revert initialize with zero address", async function () {
+      const rewardNFT = await viem.deployContract("RewardNFT");
+
+      await assert.rejects(
+        rewardNFT.write.initialize([zeroAddress]),
+        /InvalidAddress/
       );
     });
   });
