@@ -9,7 +9,7 @@ describe("TaskManager", async function () {
   async function deployFixture() {
     const [parent, child, nonMember] = await viem.getWalletClients();
 
-    // Deploy FamilyRegistry
+    // Deploy FamilyRegistry (still uses constructor for now)
     const registry = await viem.deployContract("FamilyRegistry", [
       "Test Family",
       parent.account.address,
@@ -24,11 +24,8 @@ describe("TaskManager", async function () {
     await rewardNFT.write.initialize([registry.address]);
 
     // Deploy TaskManager
-    const taskManager = await viem.deployContract("TaskManager", [
-      registry.address,
-      taskNFT.address,
-      rewardNFT.address,
-    ]);
+    const taskManager = await viem.deployContract("TaskManager");
+    await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
 
     // Set TaskManager address on TaskNFT and RewardNFT
     await taskNFT.write.setTaskManager([taskManager.address], {
@@ -540,42 +537,78 @@ describe("TaskManager", async function () {
       assert.equal(contracts[1], getAddress(taskNFT.address));
       assert.equal(contracts[2], getAddress(rewardNFT.address));
     });
+  });
 
-    it("should revert constructor with zero address for registry", async function () {
-      const { taskNFT, rewardNFT } = await deployFixture();
+  describe("Initializable", function () {
+    it("should initialize with contract addresses", async function () {
+      const [parent, child] = await viem.getWalletClients();
+
+      // Deploy registry (still uses constructor for now)
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+      await registry.write.addChild([child.account.address], { account: parent.account });
+
+      // Deploy and initialize TaskNFT
+      const taskNFT = await viem.deployContract("TaskNFT");
+      await taskNFT.write.initialize([registry.address]);
+
+      // Deploy and initialize RewardNFT
+      const rewardNFT = await viem.deployContract("RewardNFT");
+      await rewardNFT.write.initialize([registry.address]);
+
+      // Deploy TaskManager without constructor args
+      const taskManager = await viem.deployContract("TaskManager");
+
+      // Initialize
+      await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
+
+      // Verify contracts are set
+      const contracts = await taskManager.read.getContracts();
+      assert.equal(contracts[0].toLowerCase(), registry.address.toLowerCase());
+      assert.equal(contracts[1].toLowerCase(), taskNFT.address.toLowerCase());
+      assert.equal(contracts[2].toLowerCase(), rewardNFT.address.toLowerCase());
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const taskNFT = await viem.deployContract("TaskNFT");
+      await taskNFT.write.initialize([registry.address]);
+
+      const rewardNFT = await viem.deployContract("RewardNFT");
+      await rewardNFT.write.initialize([registry.address]);
+
+      const taskManager = await viem.deployContract("TaskManager");
+      await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
 
       await assert.rejects(
-        viem.deployContract("TaskManager", [
-          zeroAddress,
-          taskNFT.address,
-          rewardNFT.address,
-        ]),
-        /InvalidAddress/
+        taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]),
+        /AlreadyInitialized/
       );
     });
 
-    it("should revert constructor with zero address for taskNFT", async function () {
-      const { registry, rewardNFT } = await deployFixture();
+    it("should revert initialize with zero address", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const taskNFT = await viem.deployContract("TaskNFT");
+      await taskNFT.write.initialize([registry.address]);
+
+      const taskManager = await viem.deployContract("TaskManager");
 
       await assert.rejects(
-        viem.deployContract("TaskManager", [
-          registry.address,
-          zeroAddress,
-          rewardNFT.address,
-        ]),
-        /InvalidAddress/
-      );
-    });
-
-    it("should revert constructor with zero address for rewardNFT", async function () {
-      const { registry, taskNFT } = await deployFixture();
-
-      await assert.rejects(
-        viem.deployContract("TaskManager", [
-          registry.address,
-          taskNFT.address,
-          zeroAddress,
-        ]),
+        taskManager.write.initialize([registry.address, taskNFT.address, zeroAddress]),
         /InvalidAddress/
       );
     });

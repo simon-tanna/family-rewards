@@ -72,12 +72,9 @@ contract FamilyFactory is IFamilyFactory {
         RewardNFT rewardNFT = new RewardNFT();
         rewardNFT.initialize(address(registry));
 
-        // Deploy TaskManager linking all contracts
-        TaskManager taskManager = new TaskManager(
-            address(registry),
-            address(taskNFT),
-            address(rewardNFT)
-        );
+        // Deploy TaskManager without constructor args
+        TaskManager taskManager = new TaskManager();
+        taskManager.initialize(address(registry), address(taskNFT), address(rewardNFT));
 
         // Configure TaskManager on TaskNFT and RewardNFT
         taskNFT.setTaskManager(address(taskManager));
