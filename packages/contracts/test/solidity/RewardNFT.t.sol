@@ -6,6 +6,7 @@ import {FamilyRegistry} from "../../contracts/core/FamilyRegistry.sol";
 import {RewardNFT} from "../../contracts/core/RewardNFT.sol";
 import {IRewardNFT} from "../../contracts/interfaces/IRewardNFT.sol";
 import {Constants} from "../../contracts/libraries/Constants.sol";
+import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 
 contract RewardNFTFuzzTest is Test {
     FamilyRegistry public registry;
@@ -24,7 +25,10 @@ contract RewardNFTFuzzTest is Test {
         vm.startPrank(parent);
 
         registry = new FamilyRegistry("Test Family", parent);
-        rewardNFT = new RewardNFT();
+
+        // Deploy implementation and clone it (to mimic factory pattern)
+        RewardNFT implementation = new RewardNFT();
+        rewardNFT = RewardNFT(Clones.clone(address(implementation)));
         rewardNFT.initialize(address(registry));
 
         registry.addChild(child1);

@@ -67,7 +67,10 @@ contract TaskNFT is ERC1155, ITaskNFTInitializable {
      * @notice Creates a new TaskNFT contract
      * @dev Pass zero address for proxy pattern, then call initialize()
      */
-    constructor() ERC1155("") {}
+    constructor() ERC1155("") {
+        // Prevent implementation contract from being initialized
+        _initialized = true;
+    }
 
     // ============ Initialization ============
 

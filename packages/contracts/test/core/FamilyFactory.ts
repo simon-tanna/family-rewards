@@ -39,6 +39,53 @@ describe("FamilyFactory", async function () {
       assert.ok(rewardNFTCode && rewardNFTCode.length > 2);
       assert.ok(taskManagerCode && taskManagerCode.length > 2);
     });
+
+    it("should prevent initialization of implementation contracts", async function () {
+      const [parent] = await viem.getWalletClients();
+      const factory = await viem.deployContract("FamilyFactory");
+      const impls = await factory.read.getImplementations();
+
+      // Test FamilyRegistry implementation
+      const registryImpl = await viem.getContractAt(
+        "FamilyRegistry",
+        impls.registry
+      );
+      await assert.rejects(
+        registryImpl.write.initialize(["Attack Family", parent.account.address]),
+        /AlreadyInitialized/
+      );
+
+      // Test TaskNFT implementation
+      const taskNFTImpl = await viem.getContractAt("TaskNFT", impls.taskNFT);
+      await assert.rejects(
+        taskNFTImpl.write.initialize([parent.account.address]),
+        /AlreadyInitialized/
+      );
+
+      // Test RewardNFT implementation
+      const rewardNFTImpl = await viem.getContractAt(
+        "RewardNFT",
+        impls.rewardNFT
+      );
+      await assert.rejects(
+        rewardNFTImpl.write.initialize([parent.account.address]),
+        /AlreadyInitialized/
+      );
+
+      // Test TaskManager implementation
+      const taskManagerImpl = await viem.getContractAt(
+        "TaskManager",
+        impls.taskManager
+      );
+      await assert.rejects(
+        taskManagerImpl.write.initialize([
+          parent.account.address,
+          parent.account.address,
+          parent.account.address,
+        ]),
+        /AlreadyInitialized/
+      );
+    });
   });
 
   describe("createFamily", function () {
