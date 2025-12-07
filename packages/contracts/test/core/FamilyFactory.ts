@@ -6,6 +6,41 @@ import { getAddress, zeroAddress } from "viem";
 describe("FamilyFactory", async function () {
   const { viem } = await network.connect();
 
+  describe("getImplementations", function () {
+    it("should return non-zero implementation addresses", async function () {
+      const factory = await viem.deployContract("FamilyFactory");
+
+      const implementations = await factory.read.getImplementations();
+
+      // Verify all implementation addresses are non-zero
+      assert.notEqual(implementations.registry, zeroAddress);
+      assert.notEqual(implementations.taskNFT, zeroAddress);
+      assert.notEqual(implementations.rewardNFT, zeroAddress);
+      assert.notEqual(implementations.taskManager, zeroAddress);
+
+      // Verify implementation addresses have code
+      const publicClient = await viem.getPublicClient();
+
+      const registryCode = await publicClient.getCode({
+        address: implementations.registry,
+      });
+      const taskNFTCode = await publicClient.getCode({
+        address: implementations.taskNFT,
+      });
+      const rewardNFTCode = await publicClient.getCode({
+        address: implementations.rewardNFT,
+      });
+      const taskManagerCode = await publicClient.getCode({
+        address: implementations.taskManager,
+      });
+
+      assert.ok(registryCode && registryCode.length > 2);
+      assert.ok(taskNFTCode && taskNFTCode.length > 2);
+      assert.ok(rewardNFTCode && rewardNFTCode.length > 2);
+      assert.ok(taskManagerCode && taskManagerCode.length > 2);
+    });
+  });
+
   describe("createFamily", function () {
     it("should deploy all four contracts", async function () {
       const [parent] = await viem.getWalletClients();
