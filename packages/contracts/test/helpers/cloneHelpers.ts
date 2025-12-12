@@ -1,20 +1,57 @@
 /**
- * Helper functions for creating minimal proxy clones in tests
+ * Helper functions for creating minimal proxy clones in tests.
+ *
  * This is necessary because implementation contracts have _initialized = true
  * set in their constructors to prevent initialization attacks.
+ *
+ * Usage pattern for type-safe clone deployment:
+ * ```typescript
+ * // Deploy implementation and get clone address
+ * const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+ *
+ * // Get typed contract instance using Hardhat-viem's getContractAt
+ * const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
+ *
+ * // Initialize the clone
+ * await taskNFT.write.initialize([registryAddress]);
+ * ```
+ *
+ * This pattern preserves Hardhat-viem's type inference because
+ * `getContractAt` receives the contract name as a string literal.
  */
 
-import { type Address, encodeDeployData, keccak256 } from "viem";
-import type { NetworkConnector } from "hardhat/types";
+import type { Address, PublicClient, Account, Chain, Transport } from "viem";
 
 /**
- * Deploys a minimal proxy (EIP-1167 clone) of an implementation contract
+ * Minimal wallet client interface for deploying clones.
+ * Using a simple interface that matches what we need from Hardhat-viem's wallet clients.
+ */
+interface MinimalWalletClient {
+  account: Account;
+  sendTransaction(args: { data: `0x${string}` }): Promise<`0x${string}`>;
+}
+
+/**
+ * Hardhat-viem instance type.
+ * Using a minimal interface that matches what we need for clone deployment.
+ */
+interface HardhatViem {
+  getPublicClient(): Promise<PublicClient<Transport, Chain>>;
+  getWalletClients(): Promise<MinimalWalletClient[]>;
+  deployContract(
+    contractName: string,
+    constructorArgs?: unknown[]
+  ): Promise<{ address: Address }>;
+}
+
+/**
+ * Deploys a minimal proxy (EIP-1167 clone) pointing to an implementation contract
  * @param viem The Hardhat viem instance
  * @param implementation The address of the implementation contract
  * @returns The address of the deployed clone
  */
 export async function deployClone(
-  viem: NetworkConnector["viem"],
+  viem: HardhatViem,
   implementation: Address
 ): Promise<Address> {
   const publicClient = await viem.getPublicClient();
@@ -29,7 +66,6 @@ export async function deployClone(
   // Deploy the clone
   const hash = await deployer.sendTransaction({
     data: cloneBytecode,
-    account: deployer.account,
   });
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
@@ -42,25 +78,28 @@ export async function deployClone(
 }
 
 /**
- * Deploys an implementation and returns a clone of it
+ * Deploys an implementation contract and creates a minimal proxy clone of it.
+ * Returns the clone address - use `viem.getContractAt()` to get a typed contract instance.
+ *
  * @param viem The Hardhat viem instance
- * @param contractName The name of the contract to deploy
- * @param constructorArgs Arguments for the implementation constructor
- * @returns The clone contract instance
+ * @param contractName The name of the contract to deploy as implementation
+ * @param constructorArgs Arguments for the implementation constructor (optional)
+ * @returns The address of the deployed clone
+ *
+ * @example
+ * ```typescript
+ * const cloneAddress = await deployImplementationAndClone(viem, "TaskNFT");
+ * const taskNFT = await viem.getContractAt("TaskNFT", cloneAddress);
+ * ```
  */
-export async function deployContractAsClone<T>(
-  viem: NetworkConnector["viem"],
+export async function deployImplementationAndClone(
+  viem: HardhatViem,
   contractName: string,
-  constructorArgs: any[] = []
-): Promise<T> {
+  constructorArgs: unknown[] = []
+): Promise<Address> {
   // Deploy the implementation
   const implementation = await viem.deployContract(contractName, constructorArgs);
 
-  // Create a clone
-  const cloneAddress = await deployClone(viem, implementation.address);
-
-  // Get contract instance at clone address
-  const clone = await viem.getContractAt(contractName, cloneAddress);
-
-  return clone as T;
+  // Create and return a clone
+  return deployClone(viem, implementation.address);
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
-import { deployContractAsClone } from "../helpers/cloneHelpers";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("TaskNFT", async function () {
   const { viem } = await network.connect();
@@ -17,7 +17,8 @@ describe("TaskNFT", async function () {
     ]);
 
     // Deploy TaskNFT as clone (implementation has _initialized = true)
-    const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+    const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+    const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
     await taskNFT.write.initialize([registry.address]);
 
     // Add child to family
@@ -589,7 +590,8 @@ describe("TaskNFT", async function () {
       ]);
 
       // Deploy TaskNFT as clone (implementation has _initialized = true)
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
 
       // Initialize
       await taskNFT.write.initialize([registry.address]);
@@ -612,7 +614,8 @@ describe("TaskNFT", async function () {
         parent.account.address,
       ]);
 
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
       await taskNFT.write.initialize([registry.address]);
 
       await assert.rejects(
@@ -622,7 +625,8 @@ describe("TaskNFT", async function () {
     });
 
     it("should revert initialize with zero address", async function () {
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
 
       await assert.rejects(
         taskNFT.write.initialize([zeroAddress]),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
-import { deployContractAsClone } from "../helpers/cloneHelpers";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("TaskManager", async function () {
   const { viem } = await network.connect();
@@ -16,16 +16,20 @@ describe("TaskManager", async function () {
       parent.account.address,
     ]);
 
-    // Deploy TaskNFT
-    const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+    // Deploy TaskNFT as clone and get typed contract instance
+    const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+    const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
     await taskNFT.write.initialize([registry.address]);
 
-    // Deploy RewardNFT
-    const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+    // Deploy RewardNFT as clone and get typed contract instance
+    const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+    const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
     await rewardNFT.write.initialize([registry.address]);
 
-    // Deploy TaskManager
-    const taskManager = await deployContractAsClone(viem, "TaskManager");
+    // Deploy TaskManager as clone and get typed contract instance
+    const taskManagerAddress = await deployImplementationAndClone(viem, "TaskManager");
+    const taskManager = await viem.getContractAt("TaskManager", taskManagerAddress);
+
     await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
 
     // Set TaskManager address on TaskNFT and RewardNFT
@@ -551,16 +555,19 @@ describe("TaskManager", async function () {
       ]);
       await registry.write.addChild([child.account.address], { account: parent.account });
 
-      // Deploy and initialize TaskNFT
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      // Deploy and initialize TaskNFT as clone
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
       await taskNFT.write.initialize([registry.address]);
 
-      // Deploy and initialize RewardNFT
-      const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+      // Deploy and initialize RewardNFT as clone
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
       await rewardNFT.write.initialize([registry.address]);
 
-      // Deploy TaskManager without constructor args
-      const taskManager = await deployContractAsClone(viem, "TaskManager");
+      // Deploy TaskManager as clone
+      const taskManagerAddress = await deployImplementationAndClone(viem, "TaskManager");
+      const taskManager = await viem.getContractAt("TaskManager", taskManagerAddress);
 
       // Initialize
       await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
@@ -580,13 +587,16 @@ describe("TaskManager", async function () {
         parent.account.address,
       ]);
 
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
       await taskNFT.write.initialize([registry.address]);
 
-      const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
       await rewardNFT.write.initialize([registry.address]);
 
-      const taskManager = await deployContractAsClone(viem, "TaskManager");
+      const taskManagerAddress = await deployImplementationAndClone(viem, "TaskManager");
+      const taskManager = await viem.getContractAt("TaskManager", taskManagerAddress);
       await taskManager.write.initialize([registry.address, taskNFT.address, rewardNFT.address]);
 
       await assert.rejects(
@@ -603,10 +613,12 @@ describe("TaskManager", async function () {
         parent.account.address,
       ]);
 
-      const taskNFT = await deployContractAsClone(viem, "TaskNFT");
+      const taskNFTAddress = await deployImplementationAndClone(viem, "TaskNFT");
+      const taskNFT = await viem.getContractAt("TaskNFT", taskNFTAddress);
       await taskNFT.write.initialize([registry.address]);
 
-      const taskManager = await deployContractAsClone(viem, "TaskManager");
+      const taskManagerAddress = await deployImplementationAndClone(viem, "TaskManager");
+      const taskManager = await viem.getContractAt("TaskManager", taskManagerAddress);
 
       await assert.rejects(
         taskManager.write.initialize([registry.address, taskNFT.address, zeroAddress]),
