@@ -54,3 +54,6 @@ dist/
 
 # tanstack
 .tanstack
+
+docs/plans/
+.claude/
