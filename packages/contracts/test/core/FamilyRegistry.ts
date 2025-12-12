@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
-import { deployContractAsClone } from "../helpers/cloneHelpers";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("FamilyRegistry", async function () {
   const { viem } = await network.connect();
@@ -492,7 +492,8 @@ describe("FamilyRegistry", async function () {
       const [parent] = await viem.getWalletClients();
 
       // Deploy as clone (implementation has _initialized = true)
-      const registry = await deployContractAsClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
 
       // Initialize
       await registry.write.initialize(["Smith Family", parent.account.address]);
@@ -507,7 +508,8 @@ describe("FamilyRegistry", async function () {
     it("should revert when initialized twice", async function () {
       const [parent] = await viem.getWalletClients();
 
-      const registry = await deployContractAsClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
       await registry.write.initialize(["Smith Family", parent.account.address]);
 
       await assert.rejects(
@@ -517,7 +519,8 @@ describe("FamilyRegistry", async function () {
     });
 
     it("should revert initialize with zero address", async function () {
-      const registry = await deployContractAsClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
 
       await assert.rejects(
         registry.write.initialize(["Smith Family", zeroAddress]),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
-import { deployContractAsClone } from "../helpers/cloneHelpers";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("RewardNFT", async function () {
   const { viem } = await network.connect();
@@ -17,7 +17,8 @@ describe("RewardNFT", async function () {
     ]);
 
     // Deploy RewardNFT as clone (implementation has _initialized = true)
-    const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+    const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+    const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
     await rewardNFT.write.initialize([registry.address]);
 
     // Add children to family
@@ -724,8 +725,9 @@ describe("RewardNFT", async function () {
       ]);
       await registry.write.addChild([child.account.address], { account: parent.account });
 
-      // Deploy RewardNFT without constructor args
-      const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+      // Deploy RewardNFT as clone
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
 
       // Initialize
       await rewardNFT.write.initialize([registry.address]);
@@ -748,7 +750,8 @@ describe("RewardNFT", async function () {
         parent.account.address,
       ]);
 
-      const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
       await rewardNFT.write.initialize([registry.address]);
 
       await assert.rejects(
@@ -758,7 +761,8 @@ describe("RewardNFT", async function () {
     });
 
     it("should revert initialize with zero address", async function () {
-      const rewardNFT = await deployContractAsClone(viem, "RewardNFT");
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
 
       await assert.rejects(
         rewardNFT.write.initialize([zeroAddress]),
