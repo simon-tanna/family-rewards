@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {ITaskManagerInitializable} from "../interfaces/ITaskManagerInitializable.sol";
 import {ITaskManager} from "../interfaces/ITaskManager.sol";
 import {ITaskNFT} from "../interfaces/ITaskNFT.sol";
 import {IRewardNFT} from "../interfaces/IRewardNFT.sol";
@@ -11,30 +12,43 @@ import {IFamilyRegistry} from "../interfaces/IFamilyRegistry.sol";
  * @notice Stateless orchestrator for task completion and point allocation
  * @dev Coordinates between TaskNFT and RewardNFT contracts when a parent approves a task
  */
-contract TaskManager is ITaskManager {
+contract TaskManager is ITaskManagerInitializable {
     // ============ State Variables ============
 
+    /// @notice Whether the contract has been initialized
+    bool private _initialized;
+
     /// @notice The family registry for access control
-    IFamilyRegistry public immutable registry;
+    IFamilyRegistry public registry;
 
     /// @notice The TaskNFT contract
-    ITaskNFT public immutable taskNFT;
+    ITaskNFT public taskNFT;
 
     /// @notice The RewardNFT contract
-    IRewardNFT public immutable rewardNFT;
+    IRewardNFT public rewardNFT;
 
     // ============ Constructor ============
 
     /**
-     * @notice Initializes the TaskManager with contract references
-     * @param _registry The FamilyRegistry contract address
-     * @param _taskNFT The TaskNFT contract address
-     * @param _rewardNFT The RewardNFT contract address
+     * @notice Creates a new TaskManager contract
+     * @dev For proxy pattern, call initialize() after deployment
      */
-    constructor(address _registry, address _taskNFT, address _rewardNFT) {
+    constructor() {
+        // Prevent implementation contract from being initialized
+        _initialized = true;
+    }
+
+    // ============ Initialization ============
+
+    /// @inheritdoc ITaskManagerInitializable
+    function initialize(address _registry, address _taskNFT, address _rewardNFT) external override {
+        if (_initialized) {
+            revert AlreadyInitialized();
+        }
         if (_registry == address(0) || _taskNFT == address(0) || _rewardNFT == address(0)) {
             revert InvalidAddress();
         }
+        _initialized = true;
         registry = IFamilyRegistry(_registry);
         taskNFT = ITaskNFT(_taskNFT);
         rewardNFT = IRewardNFT(_rewardNFT);

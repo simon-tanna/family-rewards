@@ -6,6 +6,7 @@ import {FamilyRegistry} from "../../contracts/core/FamilyRegistry.sol";
 import {TaskNFT} from "../../contracts/core/TaskNFT.sol";
 import {ITaskNFT} from "../../contracts/interfaces/ITaskNFT.sol";
 import {Constants} from "../../contracts/libraries/Constants.sol";
+import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 
 contract TaskNFTFuzzTest is Test {
     FamilyRegistry public registry;
@@ -24,7 +25,11 @@ contract TaskNFTFuzzTest is Test {
         vm.startPrank(parent);
 
         registry = new FamilyRegistry("Test Family", parent);
-        taskNFT = new TaskNFT(address(registry));
+
+        // Deploy implementation and clone it (to mimic factory pattern)
+        TaskNFT implementation = new TaskNFT();
+        taskNFT = TaskNFT(Clones.clone(address(implementation)));
+        taskNFT.initialize(address(registry));
 
         registry.addChild(child1);
         registry.addChild(child2);

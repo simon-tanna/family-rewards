@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("FamilyRegistry", async function () {
   const { viem } = await network.connect();
@@ -483,6 +484,48 @@ describe("FamilyRegistry", async function () {
       // Verify proposal is marked as executed (cancelled)
       const proposal = await registry.read.getProposal([1n]);
       assert.equal(proposal.executed, true);
+    });
+  });
+
+  describe("Initializable", function () {
+    it("should initialize with family name and first parent", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      // Deploy as clone (implementation has _initialized = true)
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
+
+      // Initialize
+      await registry.write.initialize(["Smith Family", parent.account.address]);
+
+      const name = await registry.read.familyName();
+      const isParent = await registry.read.isParent([parent.account.address]);
+
+      assert.equal(name, "Smith Family");
+      assert.equal(isParent, true);
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
+      await registry.write.initialize(["Smith Family", parent.account.address]);
+
+      await assert.rejects(
+        registry.write.initialize(["Other Family", parent.account.address]),
+        /AlreadyInitialized/
+      );
+    });
+
+    it("should revert initialize with zero address", async function () {
+      const registryAddress = await deployImplementationAndClone(viem, "FamilyRegistry", ["", zeroAddress]);
+      const registry = await viem.getContractAt("FamilyRegistry", registryAddress);
+
+      await assert.rejects(
+        registry.write.initialize(["Smith Family", zeroAddress]),
+        /InvalidAddress/
+      );
     });
   });
 });

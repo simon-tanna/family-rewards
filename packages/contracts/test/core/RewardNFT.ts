@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { network } from "hardhat";
 import { getAddress, zeroAddress } from "viem";
+import { deployImplementationAndClone } from "../helpers/cloneHelpers.js";
 
 describe("RewardNFT", async function () {
   const { viem } = await network.connect();
@@ -15,8 +16,10 @@ describe("RewardNFT", async function () {
       parent.account.address,
     ]);
 
-    // Deploy RewardNFT
-    const rewardNFT = await viem.deployContract("RewardNFT", [registry.address]);
+    // Deploy RewardNFT as clone (implementation has _initialized = true)
+    const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+    const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
+    await rewardNFT.write.initialize([registry.address]);
 
     // Add children to family
     await registry.write.addChild([child1.account.address], {
@@ -707,6 +710,63 @@ describe("RewardNFT", async function () {
           { account: parent.account }
         ),
         /InvalidCharacters/
+      );
+    });
+  });
+
+  describe("Initializable", function () {
+    it("should initialize with registry address", async function () {
+      const [parent, child] = await viem.getWalletClients();
+
+      // Deploy registry first using constructor (for backward compatibility test)
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+      await registry.write.addChild([child.account.address], { account: parent.account });
+
+      // Deploy RewardNFT as clone
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
+
+      // Initialize
+      await rewardNFT.write.initialize([registry.address]);
+
+      // Verify registry is set by creating a reward
+      await rewardNFT.write.createReward(
+        ["Test Reward", "Description", "img", 100, [child.account.address]],
+        { account: parent.account }
+      );
+
+      const rewardCount = await rewardNFT.read.getRewardCount();
+      assert.equal(rewardCount, 1n);
+    });
+
+    it("should revert when initialized twice", async function () {
+      const [parent] = await viem.getWalletClients();
+
+      const registry = await viem.deployContract("FamilyRegistry", [
+        "Smith Family",
+        parent.account.address,
+      ]);
+
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
+      await rewardNFT.write.initialize([registry.address]);
+
+      await assert.rejects(
+        rewardNFT.write.initialize([registry.address]),
+        /AlreadyInitialized/
+      );
+    });
+
+    it("should revert initialize with zero address", async function () {
+      const rewardNFTAddress = await deployImplementationAndClone(viem, "RewardNFT");
+      const rewardNFT = await viem.getContractAt("RewardNFT", rewardNFTAddress);
+
+      await assert.rejects(
+        rewardNFT.write.initialize([zeroAddress]),
+        /InvalidAddress/
       );
     });
   });
