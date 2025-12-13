@@ -65,6 +65,9 @@ contract TaskNFT is ERC1155, ITaskNFT {
      * @param _registry The FamilyRegistry contract address
      */
     constructor(address _registry) ERC1155("") {
+        if (_registry == address(0)) {
+            revert InvalidAddress();
+        }
         registry = IFamilyRegistry(_registry);
     }
 
@@ -185,9 +188,23 @@ contract TaskNFT is ERC1155, ITaskNFT {
             revert EmptyString();
         }
 
+        // Validate no control characters in user-provided strings
+        if (
+            !MetadataBuilder.hasNoControlCharacters(name) ||
+            !MetadataBuilder.hasNoControlCharacters(description) ||
+            !MetadataBuilder.hasNoControlCharacters(imageBase64)
+        ) {
+            revert InvalidCharacters();
+        }
+
         // Validate points are within range
         if (points < Constants.MIN_TASK_POINTS || points > Constants.MAX_TASK_POINTS) {
             revert InvalidPoints(points, Constants.MIN_TASK_POINTS, Constants.MAX_TASK_POINTS);
+        }
+
+        // Validate image size
+        if (bytes(imageBase64).length > Constants.MAX_IMAGE_SIZE) {
+            revert ImageTooLarge(bytes(imageBase64).length, Constants.MAX_IMAGE_SIZE);
         }
 
         // Increment counter (starts at 1)
@@ -352,10 +369,18 @@ contract TaskNFT is ERC1155, ITaskNFT {
     // ============ Configuration ============
 
     /**
-     * @notice Sets the TaskManager contract address
+     * @notice Sets the TaskManager contract address (can only be called once during initialization)
      * @param _taskManager The TaskManager address
      */
-    function setTaskManager(address _taskManager) external override onlyParent {
+    function setTaskManager(address _taskManager) external override {
+        // Only allow initial setup (when not yet set)
+        if (taskManager != address(0)) {
+            revert TaskManagerAlreadySet();
+        }
+        if (_taskManager == address(0)) {
+            revert InvalidAddress();
+        }
         taskManager = _taskManager;
+        emit TaskManagerSet(_taskManager);
     }
 }

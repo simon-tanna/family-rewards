@@ -172,6 +172,14 @@ contract RewardNFT is ERC1155, IRewardNFT {
         if (bytes(name).length == 0) {
             revert EmptyString();
         }
+        // Validate no control characters in user-provided strings
+        if (
+            !MetadataBuilder.hasNoControlCharacters(name) ||
+            !MetadataBuilder.hasNoControlCharacters(description) ||
+            !MetadataBuilder.hasNoControlCharacters(imageBase64)
+        ) {
+            revert InvalidCharacters();
+        }
         if (
             unlockPoints < Constants.MIN_UNLOCK_POINTS ||
             unlockPoints > Constants.MAX_UNLOCK_POINTS
@@ -308,11 +316,16 @@ contract RewardNFT is ERC1155, IRewardNFT {
     /**
      * @inheritdoc IRewardNFT
      */
-    function setTaskManager(address _taskManager) external override onlyParent {
+    function setTaskManager(address _taskManager) external override {
+        // Only allow initial setup (when not yet set)
+        if (taskManager != address(0)) {
+            revert TaskManagerAlreadySet();
+        }
         if (_taskManager == address(0)) {
             revert InvalidAddress();
         }
         taskManager = _taskManager;
+        emit TaskManagerSet(_taskManager);
     }
 
     // ============ Internal Functions ============

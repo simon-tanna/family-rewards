@@ -59,6 +59,7 @@ interface ITaskNFT {
         uint32 points
     );
     event TaskCancelled(uint256 indexed instanceId, address indexed cancelledBy);
+    event TaskManagerSet(address indexed taskManager);
 
     // ============ Errors ============
 
@@ -68,6 +69,7 @@ interface ITaskNFT {
     error NotFamilyMember();
     error InvalidAddress();
     error EmptyString();
+    error InvalidCharacters();
     error InvalidPoints(uint32 points, uint32 min, uint32 max);
     error ImageTooLarge(uint256 size, uint256 max);
     error TemplateNotFound(uint256 templateId);
@@ -75,6 +77,7 @@ interface ITaskNFT {
     error InstanceNotFound(uint256 instanceId);
     error InvalidTaskStatus(uint256 instanceId, TaskStatus current, TaskStatus required);
     error NotAssignedChild(uint256 instanceId, address caller);
+    error TaskManagerAlreadySet();
 
     // ============ View Functions ============
 

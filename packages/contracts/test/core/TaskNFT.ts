@@ -423,4 +423,156 @@ describe("TaskNFT", async function () {
       assert.equal(activeTasks[0], 3n);
     });
   });
+
+  describe("Edge Cases", function () {
+    it("should revert createTemplate with MAX_TASK_POINTS + 1", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      // MAX_TASK_POINTS is 10000, so 10001 should fail
+      await assert.rejects(
+        taskNFT.write.createTemplate(
+          ["Clean Room", "Clean your room", "img", 10001],
+          { account: parent.account }
+        ),
+        /InvalidPoints/
+      );
+    });
+
+    it("should revert createTemplate with image larger than MAX_IMAGE_SIZE", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      // MAX_IMAGE_SIZE is 32768 bytes, create a string larger than that
+      const largeImage = "a".repeat(32769);
+
+      await assert.rejects(
+        taskNFT.write.createTemplate(
+          ["Clean Room", "Clean your room", largeImage, 100],
+          { account: parent.account }
+        ),
+        /ImageTooLarge/
+      );
+    });
+
+    it("should return empty template for non-existent templateId", async function () {
+      const { taskNFT } = await deployFixture();
+
+      // Template 9999 doesn't exist - should return empty template
+      const template = await taskNFT.read.getTemplate([9999n]);
+      assert.equal(template.name, "");
+      assert.equal(template.points, 0);
+    });
+
+    it("should revert signTaskComplete for already signed task", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      // Child signs first time
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      // Child tries to sign again - should fail (status is ChildSigned, not Active)
+      await assert.rejects(
+        taskNFT.write.signTaskComplete([1n], { account: child.account }),
+        /InvalidTaskStatus/
+      );
+    });
+
+    it("should allow cancelling an already signed task", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      // Child signs
+      await taskNFT.write.signTaskComplete([1n], { account: child.account });
+
+      // Parent can still cancel a signed task
+      await taskNFT.write.cancelTask([1n], { account: parent.account });
+
+      const instance = await taskNFT.read.getInstance([1n]);
+      assert.equal(instance.status, 3); // TaskStatus.Cancelled
+    });
+
+    it("should revert setTaskManager when already set", async function () {
+      const { taskNFT } = await deployFixture();
+      const [, , , mockTaskManager1, mockTaskManager2] = await viem.getWalletClients();
+
+      // Set TaskManager first time
+      await taskNFT.write.setTaskManager([mockTaskManager1.account.address]);
+
+      // Try to set again - should fail
+      await assert.rejects(
+        taskNFT.write.setTaskManager([mockTaskManager2.account.address]),
+        /TaskManagerAlreadySet/
+      );
+    });
+
+    it("should revert setTaskManager with zero address", async function () {
+      const { taskNFT } = await deployFixture();
+
+      await assert.rejects(
+        taskNFT.write.setTaskManager([zeroAddress]),
+        /InvalidAddress/
+      );
+    });
+
+    it("should revert createTemplate with control characters in name", async function () {
+      const { taskNFT, parent } = await deployFixture();
+
+      // Name with newline character
+      await assert.rejects(
+        taskNFT.write.createTemplate(
+          ["Clean\nRoom", "Clean your room", "img", 100],
+          { account: parent.account }
+        ),
+        /InvalidCharacters/
+      );
+    });
+
+    it("should revert mintTask for non-existent template", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+
+      // Template 9999 doesn't exist
+      await assert.rejects(
+        taskNFT.write.mintTask([9999n, child.account.address], {
+          account: parent.account,
+        }),
+        /TemplateNotFound/
+      );
+    });
+
+    it("should revert completeTask for task not in ChildSigned status", async function () {
+      const { taskNFT, parent, child } = await deployFixture();
+      const [, , , mockTaskManager] = await viem.getWalletClients();
+
+      await taskNFT.write.setTaskManager([mockTaskManager.account.address], {
+        account: parent.account,
+      });
+
+      await taskNFT.write.createTemplate(
+        ["Clean Room", "Clean your room", "img", 100],
+        { account: parent.account }
+      );
+      await taskNFT.write.mintTask([1n, child.account.address], {
+        account: parent.account,
+      });
+
+      // Try to complete without child signing
+      await assert.rejects(
+        taskNFT.write.completeTask([1n], { account: mockTaskManager.account }),
+        /InvalidTaskStatus/
+      );
+    });
+  });
 });
